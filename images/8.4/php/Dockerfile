@@ -17,7 +17,35 @@ RUN set -ex; \
 	\
 	apt-get update; \
 	\
-	apt-get install -y --no-install-recommends libjpeg-dev libpng-dev libwebp-dev libzip-dev libssl-dev libmemcached-dev unzip libmagickwand-dev ghostscript libonig-dev locales sudo rsync libxslt-dev git; \
+	apt-get install -y --no-install-recommends libjpeg-dev libpng-dev libwebp-dev libzip-dev libssl-dev libmemcached-dev unzip libmagickwand-dev ghostscript libonig-dev locales sudo rsync libxslt-dev libheif-dev libaom-dev libavif-dev libde265-dev libx265-dev build-essential pkg-config autoconf libtool git;\
+	\
+	pkg-config --exists libavif && echo "libavif found" || echo "libavif NOT found"; \
+	pkg-config --exists aom && echo "aom found" || echo "aom NOT found"; \
+	pkg-config --exists libheif && echo "libheif found" || echo "libheif NOT found"; \
+	\
+	\
+	IMAGEMAGICK_VERSION="7.1.1-43"; \
+	cd /tmp; \
+	curl -L https://github.com/ImageMagick/ImageMagick/archive/${IMAGEMAGICK_VERSION}.tar.gz -o imagemagick.tar.gz; \
+	tar xzf imagemagick.tar.gz; \
+	cd ImageMagick-${IMAGEMAGICK_VERSION}; \
+	./configure \
+	    --with-quantum-depth=16 \
+	    --with-heic=yes \
+	    --with-avif=yes \
+	    --enable-shared \
+	    --disable-static \
+	    --with-modules \
+	    --enable-delegate-build \
+	    --with-pkg-config-path=/usr/lib/pkgconfig:/usr/lib/x86_64-linux-gnu/pkgconfig; \
+	grep -i avif config.log || echo "AVIF not found in config.log"; \
+	make -j$(nproc); \
+	make install; \
+	ldconfig; \
+	/usr/local/bin/magick -version; \
+	/usr/local/bin/magick -list delegate | grep -i avif || echo "No AVIF delegate found"; \
+	/usr/local/bin/magick -list format | grep -i avif || echo "No AVIF format found"; \
+	 \
 	apt-get upgrade openssl -y; \
 	update-ca-certificates --fresh; \
 	sed -i 's/^# *\(\(ru_RU\|fr_FR\|de_DE\|es_ES\|ja_JP\).UTF-8\)/\1/' /etc/locale.gen; \
@@ -51,7 +79,7 @@ COPY entrypoint.sh /entrypoint.sh
 COPY common.sh /common.sh
 COPY php-fpm.conf /usr/local/etc/php-fpm.d/zz-wordpress.conf
 
-ARG imagemagic_config=/etc/ImageMagick-6/policy.xml
+ARG imagemagic_config=/etc/ImageMagick-7/policy.xml
 RUN if [ -f $imagemagic_config ] ; then \
 		sed -i 's/<policy domain="coder" rights="none" pattern="PDF" \/>/<policy domain="coder" rights="read|write" pattern="PDF" \/>/g' $imagemagic_config; \
 	else \
